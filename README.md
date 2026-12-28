@@ -1,6 +1,6 @@
 # Plataforma de Validación Espectral y Multitemporal
 
-Aplicación web (Streamlit) para **validar y calibrar de forma cruzada imágenes de dron (UAS) contra imágenes satelitales**, y para explorar datos hiperespectrales.
+Aplicación web (Streamlit) para **validar y calibrar de forma cruzada imágenes de dron (UAS) contra imágenes satelitales**, tanto multiespectrales (por ejemplo MicaSense contra Sentinel-2) como hiperespectrales (por ejemplo un dron hiperespectral contra PRISMA).
 
 Los drones comerciales con sensores multiespectrales (MicaSense, Sentera, etc.) pueden entregar valores radiométricos con incertidumbre. Esta plataforma toma un sensor satelital (por ejemplo Sentinel-2) como referencia y cuantifica qué tan bien coinciden ambos sensores sobre las mismas coberturas, en una o varias fechas.
 
@@ -8,7 +8,7 @@ Los drones comerciales con sensores multiespectrales (MicaSense, Sentera, etc.) 
 
 * **Dos modalidades de análisis**
   * **Multiespectral (dron vs satélite):** firmas espectrales, índices espectrales y regresión lineal entre sensores ($R^2$).
-  * **Hiperespectral:** firma espectral continua por cobertura y explorador de bandas sobre el mapa.
+  * **Hiperespectral (dron vs satélite):** firmas continuas, índices y regresiones con bandas virtuales, muestreo de píxeles puros y concordancia por longitud de onda.
 * **Visor espacial** (se puede activar o desactivar) con mapa interactivo, superficie por cobertura (ha) y mapas en color real, falso color, índices y banda individual.
 * **Análisis multitemporal:** hasta 10 escenas (fechas o campañas) y una pestaña de comparación global.
 * **Métricas de concordancia:** además del $R^2$, pendiente, intercepto, sesgo, PBIAS, MAE, RMSE, NRMSE, NSE y KGE entre satélite y dron, con intervalos de confianza al 95% para la pendiente, el intercepto y el sesgo. Se calculan por escena, cobertura y banda.
@@ -21,7 +21,7 @@ Los drones comerciales con sensores multiespectrales (MicaSense, Sentera, etc.) 
 * Python **3.10 o superior** (Linux o Windows)
 * Conexión a internet para los mapas (Google Satélite en el mapa interactivo; Esri y OpenStreetMap en los mapas de contexto)
 
-Las dependencias están en `requirements.txt`. Las principales son `streamlit`, `streamlit-folium`, `rasterio`, `geopandas`, `shapely`, `pyogrio`, `numpy`, `pandas`, `scipy`, `scikit-learn`, `plotly`, `matplotlib`, `matplotlib-scalebar`, `folium` y `contextily`. Las versiones mínimas fueron probadas, y también las versiones más recientes disponibles a octubre de 2026.
+Las dependencias están en `requirements.txt`. Las principales son `streamlit`, `streamlit-folium`, `rasterio`, `geopandas`, `shapely`, `pyogrio`, `numpy`, `pandas`, `scipy`, `scikit-learn`, `plotly`, `matplotlib`, `matplotlib-scalebar`, `folium` y `contextily`.
 
 ## Instalación y ejecución
 
@@ -82,9 +82,9 @@ Todo se configura en el panel lateral, de arriba hacia abajo:
 1. **Modalidad de análisis:** *Multiespectral (dron/satélite)* o *Hiperespectral*.
 2. **Archivo vectorial (opcional):** un `.zip` con el shapefile completo (`.shp`, `.shx`, `.dbf`, `.prj`) o un `.gpkg`. Si el `.gpkg` tiene varias capas, se elige cuál usar. Luego se elige la columna que identifica la cobertura de cada polígono (ej. agua, vegetación, suelo).
 3. **Visor espacial:** casilla *Activar visor espacial* (activa por defecto). Si se desactiva, no se generan los mapas ni el mapa interactivo.
-4. **Escenas:** cantidad de escenas (1 a 10) y, para cada una, el GeoTIFF del dron y/o del satélite. En hiperespectral solo se carga la imagen hiperespectral.
-5. **Ajustes radiométricos:** preset del satélite (o *Personalizado*), nombre del sensor para los gráficos y escala/offset del dron.
-6. **Configuración de bandas** (solo multiespectral): orden de bandas del TIF satélite y número de banda de cada color, para dron y satélite.
+4. **Escenas:** cantidad de escenas (1 a 10) y, para cada una, el GeoTIFF del dron y/o del satélite. Con *Usar una sola imagen satelital para todas las escenas* el satélite (por ejemplo una imagen PRISMA de todo el salar) se sube una vez y en cada escena solo el dron.
+5. **Ajustes radiométricos:** preset del satélite, nombre del sensor para los gráficos y escala/offset de ambos sensores.
+6. **Configuración de bandas** (multiespectral) o **configuración hiperespectral** (ver más abajo).
 7. **Ejecutar plataforma.** La plataforma valida los archivos y prepara las escenas; luego procesa cada una (con una barra de progreso) y guarda los resultados en la sesión. **Reiniciar entorno** limpia la sesión.
 
 ### Datos de entrada
@@ -93,7 +93,7 @@ Todo se configura en el panel lateral, de arriba hacia abajo:
 | --- | --- | --- |
 | Imágenes de dron y satélite | GeoTIFF (`.tif`) | Deben estar en un sistema **proyectado en metros** (ej. UTM). Se reproyectan automáticamente al sistema del primer archivo. |
 | Cobertura (opcional) | `.zip` (shapefile) o `.gpkg` | Un atributo debe identificar la cobertura de cada polígono. Si el `.gpkg` tiene varias capas, la app permite elegir cuál usar. |
-| Imagen hiperespectral | GeoTIFF multibanda | Si cada banda tiene una descripción con la longitud de onda (ej. `B450`), se usa como eje X. |
+| Imágenes hiperespectrales (dron y satélite) | GeoTIFF multibanda | La longitud de onda de cada banda se lee de sus metadatos o descripción, o se pega a mano en el panel. |
 
 **Nombre de los archivos:** se recomienda `AAAA-MM-DD_Lugar_...tif`, por ejemplo `2025-07-15_Laguna-Verde_dron.tif`. De ahí se obtiene el título de la escena (*Laguna Verde (2025-07-15)*). Si el nombre no sigue este formato, se usa el nombre del archivo sin extensión.
 
@@ -113,10 +113,10 @@ Ambos sensores deben quedar entre 0 y 1. Presets disponibles para el satélite:
 | Sentinel-2 (L2A Copernicus directo, pre-2022) | 10000 | 0   |
 | Landsat 8/9 (Collection 2 Level 2) | 36363.636 | -7272.727 |
 | PlanetScope (SuperDove) | 10000 | 0   |
-| Prisma (L2D), solo hiperespectral | 65535 | 0   |
+| Prisma (L2D), solo hiperespectral | 1 | 0 |
 | Personalizado | editable | editable |
 
-Por defecto se preselecciona *Google Earth Engine (Escala 10000)* en multiespectral y *Prisma (L2D)* en hiperespectral. La escala y el offset del satélite solo se pueden editar con *Personalizado*. Para el dron, la escala y el offset se ingresan siempre a mano (por defecto 1 y 0).
+Por defecto se preselecciona *Google Earth Engine (Escala 10000)* en multiespectral y *Prisma (L2D)* en hiperespectral. La escala y el offset del satélite se editan marcando *Editar escala/offset del satélite manualmente* (activado con *Personalizado*). Para el dron se ingresan a mano: por defecto escala 1 en multiespectral y **10000 en hiperespectral**, con offset 0. Verifique el factor que corresponde a sus archivos.
 
 El campo **Nombre en gráficos** es el nombre del satélite que aparece en leyendas y títulos. Se sugiere automáticamente según el preset.
 
@@ -139,7 +139,29 @@ Los números se pueden editar a mano después de elegir la opción. Para el dron
 
 Solo se comparan entre sensores las bandas que están configuradas en ambos.
 
+### Modo hiperespectral
+
+| Opción | Por defecto | Qué hace |
+| --- | --- | --- |
+| Longitudes de onda (satélite y dron) | se leen del TIF | Si el archivo no las trae, se pegan en nm, una por banda |
+| Pureza mínima del píxel | 80 % | Fracción mínima del píxel de referencia cubierta por la clase |
+| Solo píxeles puros | activado | Descarta la clase si no hay píxeles puros, en vez de usar mezclas |
+| Mínimo de píxeles puros por clase | 3 | Con menos píxeles la clase se descarta |
+| Tope físico de reflectancia | 1,5 | Descarta valores imposibles (0 lo desactiva) |
+| Erosión del borde del dron | 1 píxel | Quita píxeles de borde que mezclan relleno y datos |
+| Excluir absorción atmosférica | activado | Omite 1340–1460 y 1790–1960 nm |
+
+**Bandas virtuales.** Para índices, mapas y regresiones se promedian las bandas dentro de cada ventana (editables): azul 458–523, verde 543–578, rojo 650–680, red edge 698–713, NIR 785–900, SWIR 1 1565–1655 y SWIR 2 2100–2280 nm. Si un sensor no cubre una ventana (un dron de 400–1000 nm no tiene SWIR), esa banda y sus índices no se calculan para él.
+
+**Muestreo.** Hasta 100 píxeles por cobertura sobre la grilla del satélite (o del dron si no hay satélite), con semilla 42. El resumen indica cuántos se seleccionaron, cuántos fueron válidos, la pureza y el motivo si una clase se descarta.
+
+**Concordancia espectral (λ).** El dron se interpola a las longitudes de onda del satélite y se grafican r², RMSE y sesgo (satélite − dron) por longitud de onda y cobertura.
+
+> **Imágenes de dron remuestreadas.** Si el dron se redujo de resolución promediando píxeles, revise que el relleno no haya entrado en el promedio. La erosión de borde ayuda, pero no corrige valores mezclados en el interior.
+
 ## Cómo funciona internamente
+
+Los pasos 4 a 7 describen el modo multiespectral; el muestreo hiperespectral se explica en la sección anterior.
 
 1. **Sistema de coordenadas:** los rasters y el vector se reproyectan al sistema del archivo maestro.
   
@@ -197,22 +219,22 @@ Cada escena tiene su pestaña con:
 | **Estadística de índices** | Distribución por cobertura y sensor (violín + boxplot), promedios por cobertura y dispersión dron vs satélite con su tabla de métricas. |
 | **Ajuste radiométrico** | $R^2$ por cobertura, regresión global, regresiones por cobertura y por banda, y tablas de métricas (global, por cobertura, por banda y cobertura × banda). Con filtro de bandas. |
 
-En hiperespectral, la pestaña de cada escena se llama **Análisis de firmas hiperespectrales** y reúne las firmas general y por cobertura.
+En hiperespectral cada escena tiene las mismas secciones más **Concordancia espectral (λ)**, con el resumen del muestreo.
 
-Con un archivo vectorial cargado se agrega la pestaña **Comparación global**, con cinco secciones en multiespectral:
+Con un archivo vectorial cargado se agrega la pestaña **Comparación global**, con cinco secciones:
 
 * **Evolución UAS** y **Evolución satélite** (completa y recortada hasta NIR): firmas por cobertura a lo largo de las escenas.
 * **Resumen de ajuste global ($R^2$):** $R^2$ por cobertura y escena, tablas de métricas por escena, escena × cobertura y escena × banda, y regresiones consolidadas. Con filtro de bandas.
 * **Evolución fenológica (índices):** evolución temporal de cada índice.
 * **Guía de interpretación:** observaciones automáticas y simulación de calibración (ver más abajo).
 
-En hiperespectral solo muestra la evolución de las firmas.
+En hiperespectral, *Evolución UAS* y *Evolución satélite* muestran las firmas continuas de cada sensor.
 
 Los mapas se generan con una escala de colores ajustada entre los percentiles 2 y 98 de cada imagen. Cada escena recibe un color propio en los gráficos comparativos, asignado automáticamente.
 
 ### Guía de interpretación
 
-Es la última sección de **Comparación global** (multiespectral). Trabaja con los datos de todas las escenas y tiene dos partes.
+Es la última sección de **Comparación global**. Trabaja con los datos de todas las escenas y tiene observaciones, una recomendación de calibración por banda y una simulación.
 
 **1. Observaciones.** Una tabla con prioridad, dato, lectura y acción sugerida, generada con reglas fijas (no con un modelo). Las reglas son:
 
@@ -231,7 +253,9 @@ Es la última sección de **Comparación global** (multiespectral). Trabaja con 
 
 Los umbrales están en el bloque *Guía de interpretación* de `app.py` (constantes en mayúsculas, como `UMBRAL_SESGO_ALTO` o `PENDIENTE_ANGOSTO`) y se pueden ajustar. Las reglas sobre SWIR leen las firmas del satélite, porque el dron no tiene SWIR y esas bandas no aparecen en las correlaciones.
 
-**2. Simulación de calibración.** Se calibra el dron hacia el satélite con las demás escenas (por offset medio por banda o por regresión lineal) y se evalúa en la escena elegida, mostrando sesgo, RMSE y NSE antes y después. Requiere al menos dos escenas. Si el sesgo viene de un offset mal aplicado en el satélite, lo correcto es corregir ese parámetro y no calibrar el dron.
+**2. ¿Qué bandas requieren calibración?** Cada banda se calibra por offset con las demás escenas y se prueba en la excluida. Se recomienda calibrar solo si el sesgo medio es de al menos 0,02 en valor absoluto y el RMSE mejora al menos 10 %. El umbral de 0,05 de la tabla de observaciones es otro criterio: señala un sesgo alto.
+
+**3. Simulación de calibración.** Se calibra el dron hacia el satélite con las demás escenas (por offset medio por banda o por regresión lineal) y se evalúa en la escena elegida, mostrando sesgo, RMSE y NSE antes y después. Requiere al menos dos escenas. Si el sesgo viene de un offset mal aplicado en el satélite, lo correcto es corregir ese parámetro y no calibrar el dron.
 
 ### Descargas
 
@@ -245,17 +269,11 @@ Los umbrales están en el bloque *Guía de interpretación* de `app.py` (constan
 
 Los CSV de `datos/` de cada escena incluyen `firmas`, `correlacion_bandas`, `indices`, `correlacion_indices`, `superficie_por_cobertura` (en m² y ha) y las métricas global, por cobertura, por banda, cobertura × banda y por índice. En `global/datos/` están las firmas, correlaciones e índices de todas las escenas, y las métricas por escena, escena × cobertura y escena × banda.
 
-**`README.txt` del ZIP.** Se genera en cada descarga y describe solo lo que realmente quedó dentro del archivo:
-
-* **Parámetros de la corrida:** modalidad, satélite y preset radiométrico, escala y offset (satélite y dron), números de banda configurados, capa vectorial, columna de cobertura, escenas incluidas y si se incluyeron los mapas de banda individual.
-* **Muestreo y procesamiento** (con vector cargado): sistema de coordenadas, área común, muestreo (hasta 100 puntos por cobertura, semilla 42, un punto por píxel), descarte de píxeles sin dato y remuestreo del dron.
-* **Estructura de carpetas** y descripción de cada tabla CSV presente.
-* **Glosario de métricas de ajuste** (cuando el ZIP trae tablas de métricas).
-* El número total de archivos, contando el propio `README.txt`.
+**`README.txt` del ZIP.** Registra fecha, modalidad, satélite, escala y offset de ambos sensores, escenas incluidas y número de archivos.
 
 Los CSV dentro del ZIP se guardan en UTF-8 con BOM (separador coma, decimal punto), de modo que Excel muestra bien las tildes. Si dos escenas terminaran con el mismo nombre de carpeta tras limpiar los caracteres especiales, el segundo archivo recibe el sufijo `_2` para no sobrescribir el primero.
 
-> En modo hiperespectral el ZIP incluye las firmas y tablas, pero no mapas por banda (pueden ser cientos), y su `README.txt` omite lo que no aplica (bandas del dron, índices y métricas de ajuste). La guía de interpretación no se incluye en el ZIP.
+> En hiperespectral el ZIP incluye además `concordancia_lambda.csv` y `resumen_muestreo.csv` por escena, pero no mapas por banda individual (pueden ser cientos).
 
 ### Cómo interpretar los resultados
 
@@ -267,8 +285,8 @@ Los CSV dentro del ZIP se guardan en UTF-8 con BOM (separador coma, decimal punt
 ## Limitaciones conocidas
 
 * **Configuración compartida:** la escala, el offset y la configuración de bandas son únicos para todas las escenas del proyecto. Se congelan al presionar *Ejecutar plataforma*: para aplicar cambios del panel lateral hay que volver a ejecutar.
-* **Hiperespectral sin descripciones de banda:** si el TIF no trae descripciones con la longitud de onda, las bandas se llaman `Banda_N` y el eje X muestra el número de banda en lugar de nanómetros.
-* **Hiperespectral:** no calcula índices ni regresiones. Se omiten las bandas con reflectancia nula o igual a 0 en la firma.
+* **Hiperespectral sin longitudes de onda:** si el TIF no las trae y no se pegan a mano, la plataforma muestra un error.
+* **Hiperespectral:** el satélite tampoco es verdad de terreno (píxel grande, corrección atmosférica, hora de captura). Calibrar el dron contra él es armonización, no validación independiente.
 * **Banda individual (multiespectral):** el selector de la app ofrece las bandas 1 a 7. Al incluir los mapas de banda individual en el ZIP se exportan hasta 12 bandas por sensor.
 * **Valores sin dato:** en los mapas, los píxeles con valor menor o igual a 0 se consideran sin dato. El valor de relleno `-9999` se excluye en las firmas y correlaciones, pero no se trata de forma especial en los mapas de banda individual.
 * **Resolución de las bandas de Sentinel-2:** B5, B6, B7, B8A, B11 y B12 son de 20 m nativos y GEE las exporta a 10 m replicándolas, por lo que red edge y SWIR están más mezclados que azul, verde, rojo y NIR.
@@ -284,7 +302,9 @@ Los CSV dentro del ZIP se guardan en UTF-8 con BOM (separador coma, decimal punt
 | *El raster no tiene píxeles con datos válidos* | El dron no tiene datos válidos: todos sus píxeles son nodata o 0. Revise el archivo. |
 | *Se requiere al menos una imagen en la primera escena* | Cargue al menos un TIF en la escena 1. |
 | *Atención: el dron es más grueso que el satélite* | Aviso, no un error. No hay detalle extra para comparar, así que interprete las métricas con cautela. |
-| Una cobertura no aparece en la regresión | Tiene menos de 3 puntos válidos en ambos sensores (polígono pequeño, angosto o fuera de la imagen). Con un punto por píxel, las coberturas angostas tienen pocos puntos. |
+| Una cobertura no aparece en la regresión | Tiene menos de 3 puntos válidos en ambos sensores. En hiperespectral, revise el resumen del muestreo (pureza mínima y erosión). |
+| *No pude leer las longitudes de onda* | Péguelas en nm, una por banda, en el panel lateral. |
+| El dron hiperespectral sale mucho más bajo o alto que el satélite en todas las bandas | Verifique la *Escala Dron* y la calibración radiométrica antes de interpretar o calibrar. |
 | Sesgo cercano a ±0,1 en todas las bandas, o reflectancias negativas en el satélite | Offset mal aplicado. Con S2_SR_HARMONIZED de GEE use el preset de GEE (offset 0). |
 | NIR, SWIR 1 y SWIR 2 casi iguales, o SWIR mayor que NIR en agua | Orden de bandas mal configurado. Revise la descripción de bandas del TIF y use el selector *Orden de bandas del TIF satélite*. |
 | `TypeError` en `st.plotly_chart(width=...)` | Streamlit es anterior a 1.51. Ejecute `pip install -U -r requirements.txt`. |
